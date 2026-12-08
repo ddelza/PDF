@@ -97,6 +97,16 @@
   .sheet-box small{color:var(--sub);font-size:.78rem;line-height:1.5;margin-top:2px}
   @media (max-width:600px){ .sheet{align-items:flex-end;padding:0}
     .sheet-box{border-radius:18px 18px 0 0;max-width:none;padding-bottom:calc(16px + env(safe-area-inset-bottom))} }
+  .guide{position:fixed;inset:0;background:#f4f6fa;z-index:30;display:flex;align-items:center;
+    justify-content:center;padding:20px;overflow:auto}
+  .guide-box{width:100%;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:12px}
+  .guide-ico{font-size:3.2rem;line-height:1}
+  .guide-box h2{margin:0;font-size:1.5rem}
+  .guide-box p{margin:0 0 6px;font-size:1.15rem;line-height:1.6;color:#344054}
+  .guide-box .btn{display:block;padding:15px;font-size:1.05rem}
+  .guide-box .btn.big{padding:20px;font-size:1.3rem;border-radius:14px;background:#fee500;color:#191919}
+  .guide-how{background:#fff;border-radius:12px;padding:14px;font-size:1rem;line-height:1.6;color:#344054}
+  .linkish{background:none;color:var(--sub);text-decoration:underline;padding:10px;font-size:.92rem}
   .note{color:var(--sub);font-size:.8rem;margin:18px 0 0;line-height:1.6}
 
   @media (max-width:600px){
@@ -121,8 +131,8 @@
 
 <main>
   <div class="inapp" id="inapp" hidden>
-    ⚠️ 카카오톡·네이버 등 앱 안의 브라우저에서는 PDF 저장이 안 될 수 있어요.
-    <button class="btn" id="openExt" type="button">기본 브라우저로 열기</button>
+    ⚠️ 지금 <b id="inappName">앱 안의 브라우저</b>로 열려 있어요. 여기서는 PDF 저장이 안 될 수 있어요.
+    <button class="btn" id="openExt2" type="button">다른 브라우저로 열기</button>
   </div>
   <div class="drop" id="drop" tabindex="0">
     <div class="big">🖼️</div>
@@ -192,6 +202,18 @@
     · 아이폰 HEIC 사진은 브라우저에 따라 열리지 않을 수 있어요. 그럴 땐 사진 앱에서 공유 → JPG로 저장 후 넣어주세요.
   </p>
 </main>
+
+<div class="guide" id="guide" hidden>
+  <div class="guide-box">
+    <div class="guide-ico">🌐</div>
+    <h2>다른 브라우저로 열어 주세요</h2>
+    <p><b id="guideName">카카오톡</b> 안에서는<br>PDF 파일이 저장되지 않아요.</p>
+    <button class="btn big" id="openExt" type="button">👉 <span id="extLabel">크롬</span>에서 열기</button>
+    <div class="guide-how" id="guideHow"></div>
+    <button class="btn ghost" id="guideCopy" type="button">🔗 주소 복사하기</button>
+    <button class="linkish" id="guideSkip" type="button">그냥 여기서 쓸게요</button>
+  </div>
+</div>
 
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-box" role="dialog" aria-labelledby="resTitle">
@@ -467,16 +489,52 @@
   $('sheet').onclick = e => { if(e.target.id === 'sheet') $('sheet').hidden = true; };
 
   /* ---------- 인앱 브라우저 안내 ---------- */
+  // 테스트용: ?inapp=kakao / ?inapp=naver 로 강제 표시 (자동 전환은 안 함)
+  const force = new URLSearchParams(location.search).get('inapp');
   const ua = navigator.userAgent;
-  const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|BAND\//i.test(ua);
-  if(inApp){
-    $('inapp').hidden = false;
-    $('openExt').onclick = () => {
-      const url = location.href;
-      if(/KAKAOTALK/i.test(ua)) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
-      else if(/Android/i.test(ua)) location.href = 'intent://' + url.replace(/^https?:\/\//,'') + '#Intent;scheme=https;package=com.android.chrome;end';
-      else { navigator.clipboard?.writeText(url); alert('주소를 복사했어요. 사파리/크롬에 붙여넣어 열어 주세요.'); }
+  const APPS = [
+    [/KAKAOTALK/i, '카카오톡', 'kakao'], [/NAVER\(inapp/i, '네이버 앱', 'naver'],
+    [/Instagram/i, '인스타그램', ''], [/FBAN|FBAV/i, '페이스북', ''], [/Line\//i, '라인', ''],
+    [/DaumApps/i, '다음 앱', ''], [/BAND\//i, '밴드', ''], [/everytimeApp/i, '에브리타임', '']
+  ];
+  let app = APPS.find(a => a[0].test(ua));
+  if(force) app = force === 'naver' ? APPS[1] : APPS[0];
+  if(app){
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (force && /iPhone/i.test(ua));
+    const isKakao = app[2] === 'kakao';
+    const pageUrl = location.href.replace(/[?&]inapp=[^&]*/, '').replace(/\?$/, '');
+    $('inappName').textContent = app[1] + ' 브라우저';
+    $('guideName').textContent = app[1];
+    // 카톡 안드로이드는 폰의 기본 브라우저(삼성 인터넷 등)로 열림
+    $('extLabel').textContent = isIOS ? '사파리' : (isKakao ? '기본 브라우저' : '크롬');
+    $('guideHow').innerHTML = isKakao
+      ? (isIOS
+          ? '버튼이 안 되면: 화면 <b>오른쪽 아래 ⋯ (또는 공유 □↑)</b> → <b>"Safari로 열기"</b>'
+          : '버튼이 안 되면: 화면 <b>오른쪽 위 ⋮</b> → <b>"다른 브라우저로 열기"</b>')
+      : (isIOS
+          ? '버튼이 안 되면: 메뉴(⋯)에서 <b>"Safari로 열기"</b>를 누르거나, 주소를 복사해 사파리에 붙여넣으세요.'
+          : '버튼이 안 되면: 메뉴(⋮)에서 <b>"다른 브라우저로 열기"</b>를 누르세요.');
+
+    const openExternal = () => {
+      if(isKakao) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(pageUrl);
+      else if(!isIOS) location.href = 'intent://' + pageUrl.replace(/^https?:\/\//,'') + '#Intent;scheme=https;package=com.android.chrome;end';
+      else copyUrl();
     };
+    const copyUrl = async () => {
+      try{ await navigator.clipboard.writeText(pageUrl); alert('주소를 복사했어요.\n' + (isIOS ? '사파리' : '크롬') + '을 열고 주소창에 붙여넣어 주세요.'); }
+      catch{ prompt('아래 주소를 길게 눌러 복사하세요', pageUrl); }
+    };
+    $('openExt').onclick = openExternal;
+    $('openExt2').onclick = () => { $('guide').hidden = false; };
+    $('guideCopy').onclick = copyUrl;
+    $('guideSkip').onclick = () => { $('guide').hidden = true; $('inapp').hidden = false; };
+    $('guide').hidden = false;
+
+    // 카카오톡이면 한 번 자동으로 기본 브라우저로 넘긴다 (되돌아왔을 때 반복하지 않도록)
+    if(isKakao && !force && !sessionStorage.getItem('extTried')){
+      sessionStorage.setItem('extTried', '1');
+      setTimeout(openExternal, 300);
+    }
   }
 
   render();
