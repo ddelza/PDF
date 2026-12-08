@@ -27,8 +27,8 @@
     padding:26px 16px;text-align:center;cursor:pointer;transition:.15s}
   .drop.over{border-color:var(--pri);background:#eef2ff}
   .drop .big{font-size:2.2rem;line-height:1}
-  .drop b{display:block;margin:8px 0 4px;font-size:1.05rem}
-  .drop span{color:var(--sub);font-size:.88rem}
+  .drop > b{display:block;margin:8px 0 4px;font-size:1.05rem}
+  .drop > span{color:var(--sub);font-size:.88rem}
   .drop .btns{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
 
   button{font:inherit;border:0;border-radius:10px;cursor:pointer}
@@ -107,12 +107,14 @@
   .guide-box .btn.big{padding:20px;font-size:1.3rem;border-radius:14px;background:#fee500;color:#191919}
   .guide-how{background:#fff;border-radius:12px;padding:14px;font-size:1rem;line-height:1.6;color:#344054}
   .linkish{background:none;color:var(--sub);text-decoration:underline;padding:10px;font-size:.92rem}
+  .pick-tip{margin-top:12px;font-size:.82rem;line-height:1.6;color:var(--sub)}
   .note{color:var(--sub);font-size:.8rem;margin:18px 0 0;line-height:1.6}
 
   @media (max-width:600px){
     header{padding:16px 14px 4px} h1{font-size:1.25rem}
     main{padding:10px 14px}
     .drop{padding:20px 12px} .drop .hide-m{display:none}
+    .drop .btns{gap:6px} .drop .btns .btn{padding:11px 12px;font-size:.92rem}
     .grid{grid-template-columns:repeat(2,1fr);gap:10px}
     .ctrl button{padding:10px 0}
     .panel{grid-template-columns:1fr 1fr;padding:12px}
@@ -139,10 +141,17 @@
     <b>사진을 여기로 끌어다 놓거나 눌러서 선택</b>
     <span>JPG · PNG · WEBP 등 여러 장 한 번에<span class="hide-m"> · Ctrl+V 붙여넣기도 가능</span></span>
     <div class="btns">
+      <button class="btn" id="galBtn" type="button" hidden>🖼️ 갤러리</button>
       <button class="btn" id="pickBtn" type="button">사진 선택</button>
       <button class="btn ghost" id="camBtn" type="button">📷 카메라</button>
     </div>
+    <div class="pick-tip" id="pickTip" hidden>
+      갤러리는 사진이 <b>한 장씩</b> 추가돼요. 버튼을 다시 눌러 계속 넣으세요.<br>
+      한꺼번에 여러 장: <b>여러 장 선택</b> → 내 파일 → 이미지에서 길게 눌러 고르기
+    </div>
     <input type="file" id="file" accept="image/*" multiple hidden>
+    <!-- 삼성 인터넷 등 일부 안드로이드 브라우저는 multiple이 붙으면 갤러리 앱을 목록에서 빼버려서 따로 둔다 -->
+    <input type="file" id="gal" accept="image/*" hidden>
     <input type="file" id="cam" accept="image/*" capture="environment" hidden>
   </div>
 
@@ -259,6 +268,15 @@
 
   $('pickBtn').onclick = e => { e.stopPropagation(); $('file').click(); };
   $('camBtn').onclick = e => { e.stopPropagation(); $('cam').click(); };
+  $('galBtn').onclick = e => { e.stopPropagation(); $('gal').click(); };
+  $('gal').onchange = e => { addFiles(e.target.files); e.target.value=''; };
+  if(/Android/i.test(navigator.userAgent) || new URLSearchParams(location.search).has('android')){
+    $('galBtn').hidden = false;
+    $('pickTip').hidden = false;
+    $('pickBtn').textContent = '📁 여러 장 선택';
+    $('pickBtn').className = 'btn ghost';
+    drop.onclick = () => $('gal').click();
+  }
   drop.onclick = () => $('file').click();
   drop.onkeydown = e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('file').click(); } };
   $('file').onchange = e => { addFiles(e.target.files); e.target.value=''; };
