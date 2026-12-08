@@ -82,6 +82,21 @@
   .prog{height:6px;background:#e7ebf3;border-radius:6px;overflow:hidden;margin-top:6px;display:none}
   .prog i{display:block;height:100%;width:0;background:var(--pri);transition:width .15s}
 
+  .inapp{background:#fff4e6;border:1px solid #ffc078;color:#7a4100;border-radius:var(--radius);
+    padding:12px 14px;margin-bottom:12px;font-size:.9rem;line-height:1.5;display:flex;gap:10px;
+    align-items:center;flex-wrap:wrap}
+  .inapp .btn{padding:8px 12px;font-size:.87rem;background:#e8590c}
+  .sheet{position:fixed;inset:0;background:rgba(15,20,35,.5);z-index:20;display:flex;
+    align-items:center;justify-content:center;padding:16px}
+  .sheet-box{background:#fff;border-radius:18px;padding:22px 18px 16px;width:100%;max-width:400px;
+    display:flex;flex-direction:column;gap:9px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  .sheet-ok{font-size:2.2rem;line-height:1}
+  .sheet-box h2{margin:4px 0 0;font-size:1.15rem}
+  .sheet-box p{margin:0 0 6px;color:var(--sub);font-size:.85rem;word-break:break-all}
+  .sheet-box .btn{display:block;text-decoration:none;padding:14px;font-size:1rem;text-align:center}
+  .sheet-box small{color:var(--sub);font-size:.78rem;line-height:1.5;margin-top:2px}
+  @media (max-width:600px){ .sheet{align-items:flex-end;padding:0}
+    .sheet-box{border-radius:18px 18px 0 0;max-width:none;padding-bottom:calc(16px + env(safe-area-inset-bottom))} }
   .note{color:var(--sub);font-size:.8rem;margin:18px 0 0;line-height:1.6}
 
   @media (max-width:600px){
@@ -105,6 +120,10 @@
 </header>
 
 <main>
+  <div class="inapp" id="inapp" hidden>
+    ⚠️ 카카오톡·네이버 등 앱 안의 브라우저에서는 PDF 저장이 안 될 수 있어요.
+    <button class="btn" id="openExt" type="button">기본 브라우저로 열기</button>
+  </div>
   <div class="drop" id="drop" tabindex="0">
     <div class="big">🖼️</div>
     <b>사진을 여기로 끌어다 놓거나 눌러서 선택</b>
@@ -173,6 +192,19 @@
     · 아이폰 HEIC 사진은 브라우저에 따라 열리지 않을 수 있어요. 그럴 땐 사진 앱에서 공유 → JPG로 저장 후 넣어주세요.
   </p>
 </main>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-box" role="dialog" aria-labelledby="resTitle">
+    <div class="sheet-ok">✅</div>
+    <h2 id="resTitle">PDF가 만들어졌어요</h2>
+    <p id="resInfo"></p>
+    <button class="btn" id="resShare" type="button" hidden>📤 공유 · 파일 앱에 저장</button>
+    <a class="btn" id="resDownload" href="#">📥 기기에 저장 (다운로드)</a>
+    <button class="btn ghost" id="resOpen" type="button">👀 PDF 열어보기</button>
+    <button class="btn ghost" id="resClose" type="button">닫기</button>
+    <small>휴대폰에서 다운로드가 안 보이면 "공유"를 눌러 드라이브·파일·카톡 등으로 보내세요.</small>
+  </div>
+</div>
 
 <div class="foot">
   <div class="in">
@@ -389,9 +421,11 @@
       }
       bar.style.width = '100%';
       if(!doc) throw new Error('변환할 수 있는 사진이 없어요.');
-      const name = ($('fname').value.trim() || $('fname').placeholder || '사진모음').replace(/[\\/:*?"<>|]/g,'_');
-      doc.save(name.toLowerCase().endsWith('.pdf') ? name : name + '.pdf');
-      st.textContent = `완료! ${items.length - skipped.length}쪽 PDF를 저장했어요.` +
+      let name = ($('fname').value.trim() || $('fname').placeholder || '사진모음').replace(/[\\/:*?"<>|]/g,'_');
+      if(!name.toLowerCase().endsWith('.pdf')) name += '.pdf';
+      const blob = doc.output('blob');
+      showResult(new File([blob], name, { type:'application/pdf' }), items.length - skipped.length);
+      st.textContent = `완료! ${items.length - skipped.length}쪽 PDF가 준비됐어요.` +
         (skipped.length ? ` (열 수 없는 사진 ${skipped.length}장 제외)` : '');
       if(skipped.length) alert('다음 사진은 열 수 없어 제외했어요:\n' + skipped.join('\n'));
     }catch(err){
@@ -404,6 +438,46 @@
       $('makeBtn').disabled = !items.length;
     }
   };
+
+  /* ---------- 결과 창 (저장·공유·열기) ---------- */
+  // 오래 걸린 변환 뒤 자동 다운로드는 모바일에서 막히거나 깨지는 경우가 많아,
+  // 사용자가 직접 누르는 버튼으로 저장한다.
+  let resultUrl = null, resultFile = null;
+  function showResult(file, pages){
+    if(resultUrl) URL.revokeObjectURL(resultUrl);
+    resultFile = file;
+    resultUrl = URL.createObjectURL(file);
+    const kb = file.size / 1024;
+    $('resInfo').textContent = `${file.name} · ${pages}쪽 · ${kb > 1024 ? (kb/1024).toFixed(1)+'MB' : Math.round(kb)+'KB'}`;
+    const dl = $('resDownload');
+    dl.href = resultUrl; dl.download = file.name;
+    const canShare = !!(navigator.canShare && navigator.canShare({ files:[file] }));
+    $('resShare').hidden = !canShare;
+    // 공유가 되는 기기(모바일)에서는 공유를 맨 위 주 버튼으로
+    $('resShare').className = 'btn';
+    dl.className = canShare ? 'btn ghost' : 'btn';
+    $('sheet').hidden = false;
+  }
+  $('resShare').onclick = async () => {
+    try{ await navigator.share({ files:[resultFile], title: resultFile.name }); }
+    catch(e){ if(e.name !== 'AbortError') alert('공유하지 못했어요. "기기에 저장"을 눌러 주세요.\n' + e.message); }
+  };
+  $('resOpen').onclick = () => { window.open(resultUrl, '_blank'); };
+  $('resClose').onclick = () => { $('sheet').hidden = true; };
+  $('sheet').onclick = e => { if(e.target.id === 'sheet') $('sheet').hidden = true; };
+
+  /* ---------- 인앱 브라우저 안내 ---------- */
+  const ua = navigator.userAgent;
+  const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|BAND\//i.test(ua);
+  if(inApp){
+    $('inapp').hidden = false;
+    $('openExt').onclick = () => {
+      const url = location.href;
+      if(/KAKAOTALK/i.test(ua)) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
+      else if(/Android/i.test(ua)) location.href = 'intent://' + url.replace(/^https?:\/\//,'') + '#Intent;scheme=https;package=com.android.chrome;end';
+      else { navigator.clipboard?.writeText(url); alert('주소를 복사했어요. 사파리/크롬에 붙여넣어 열어 주세요.'); }
+    };
+  }
 
   render();
 })();
